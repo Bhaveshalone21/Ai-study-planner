@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyFlow AI — Personalized Study Planner</title>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone@7.28.4/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #263449;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --accent: #8b5cf6;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 1220px; margin: 0 auto; padding: 20px 18px 52px; }
+
+    /* Header */
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 14px; margin-bottom: 20px;
+      padding: 16px 20px; background: linear-gradient(135deg, #0f172a, #1e1b4b);
+      border: 1px solid #312e81; border-radius: 14px;
+    }
+    .brand h1 { margin: 0; font-size: 21px; letter-spacing: -0.3px; }
+    .brand p { margin: 3px 0 0; font-size: 13px; color: #cbd5e1; }
+    .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* Buttons */
+    .btn {
+      padding: 9px 14px; border: none; border-radius: 8px; font-size: 13px;
+      font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-accent:hover:not(:disabled) { background: #7c3aed; }
+    .btn-ghost { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover:not(:disabled) { background: #273549; }
+    .btn-danger-sm {
+      background: rgba(239,68,68,0.14); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3);
+      padding: 4px 9px; border-radius: 6px; font-size: 12px; cursor: pointer;
+    }
+    .btn-danger-sm:hover { background: rgba(239,68,68,0.28); }
+
+    /* Toast */
+    .toast {
+      margin-bottom: 16px; padding: 12px 16px; border-radius: 10px;
+      background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4);
+      color: #a7f3d0; font-size: 13.5px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .toast.error {
+      background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.4); color: #fecaca;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px 18px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+    .kpi-val { font-size: 28px; font-weight: 700; margin: 6px 0 2px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+
+    /* Cards & Grid */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px; margin-bottom: 18px;
+    }
+    .card-no-mb { margin-bottom: 0; }
+    .card h2 {
+      margin: 0 0 4px; font-size: 16px; display: flex; align-items: center;
+      justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+    .card-desc { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+
+    /* Forms */
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field input, .field select {
+      width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 13.5px; outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--primary); }
+
+    /* Schedule Blocks */
+    .block-list { display: flex; flex-direction: column; gap: 10px; }
+    .block {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-left: 4px solid var(--primary); border-radius: 10px; padding: 13px 15px;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 12px;
+    }
+    .block.weak { border-left-color: var(--danger); }
+    .block.learning { border-left-color: var(--warning); }
+    .block-time { font-size: 12px; color: #93c5fd; font-weight: 600; }
+    .block-title { font-size: 15px; font-weight: 600; margin: 2px 0; }
+    .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+    .pill {
+      padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: rgba(148,163,184,0.16); color: #e2e8f0;
+    }
+    .pill.weak { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .pill.mastered { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+    .pill.on_track { background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .pill.learning { background: rgba(245,158,11,0.2); color: #fcd34d; }
+    .pill.pending { background: rgba(148,163,184,0.2); color: #cbd5e1; }
+    .pill.priority { background: rgba(139,92,246,0.25); color: #ddd6fe; }
+
+    .rate-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .rate-btn {
+      padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px;
+      font-size: 12px; font-weight: 600; cursor: pointer; background: #0f172a; color: var(--text);
+    }
+    .rate-btn.r-weak:hover { background: #991b1b; border-color: var(--danger); }
+    .rate-btn.r-hard:hover { background: #92400e; border-color: var(--warning); }
+    .rate-btn.r-good:hover { background: #1e40af; border-color: var(--primary); }
+    .rate-btn.r-easy:hover { background: #065f46; border-color: var(--success); }
+
+    .break-divider {
+      text-align: center; font-size: 11px; color: var(--muted);
+      letter-spacing: 0.4px; margin: -2px 0;
+    }
+
+    /* Charts */
+    .chart-box { position: relative; height: 225px; width: 100%; }
+
+    /* AI Box */
+    .ai-panel {
+      background: linear-gradient(135deg, rgba(139,92,246,0.12), rgba(59,130,246,0.08));
+      border: 1px solid rgba(139,92,246,0.38); border-radius: 12px; padding: 18px;
+      margin-bottom: 18px;
+    }
+    .ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+    .ai-item { background: rgba(15,23,42,0.78); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; }
+    .ai-item h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; color: #c4b5fd; letter-spacing: 0.5px; }
+    .ai-item ul { margin: 0; padding-left: 18px; }
+    .ai-item li { margin-bottom: 4px; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .bar-track { width: 88px; height: 7px; background: #0f172a; border-radius: 999px; overflow: hidden; display: inline-block; margin-right: 6px; vertical-align: middle; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+
+    /* Formula Strip */
+    .formula-box {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px;
+      font-size: 12.5px; color: #cbd5e1;
+    }
+    .code-snip {
+      display: block; margin-top: 6px; padding: 8px 10px; background: #0b1120;
+      border: 1px solid var(--border); border-radius: 7px; font-family: monospace;
+      font-size: 11.5px; color: #93c5fd;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function statusLabel(status) {
+      const map = {
+        weak: "Weak (Rescheduled)",
+        mastered: "Mastered",
+        on_track: "On Track",
+        learning: "Learning",
+        pending: "Pending",
+      };
+      return map[status] || status;
+    }
+
+    function qualityMeta(q) {
+      if (q <= 2) return { label: q + "/5 — Weak", cls: "weak" };
+      if (q === 3) return { label: "3/5 — Hard", cls: "learning" };
+      if (q === 4) return { label: "4/5 — Good", cls: "on_track" };
+      return { label: "5/5 — Easy", cls: "mastered" };
+    }
+
+    function barColor(score) {
+      if (score >= 75) return "#10b981";
+      if (score >= 55) return "#f59e0b";
+      return "#ef4444";
+    }
+
+    function AnalyticsCharts({ analytics }) {
+      const barRef = useRef(null);
+      const donutRef = useRef(null);
+      const lineRef = useRef(null);
+      const chartInstances = useRef({ bar: null, donut: null, line: null });
+
+      useEffect(() => {
+        if (!analytics) return;
+
+        Object.keys(chartInstances.current).forEach((k) => {
+          if (chartInstances.current[k]) {
+            chartInstances.current[k].destroy();
+            chartInstances.current[k] = null;
+          }
+        });
+
+        const textColor = "#cbd5e1";
+        const gridColor = "rgba(148,163,184,0.12)";
+
+        if (barRef.current) {
+          const subjectList = analytics.subject_mastery || [];
+          const labels = subjectList.map((s) => s.subject);
+          const data = subjectList.map((s) => s.avg_mastery);
+          chartInstances.current.bar = new Chart(barRef.current, {
+            type: "bar",
+            data: {
+              labels,
+              datasets: [{
+                label: "Avg Mastery (%)",
+                data,
+                backgroundColor: data.map((v) =>
+                  v >= 75 ? "rgba(16,185,129,0.78)" : v >= 55 ? "rgba(245,158,11,0.78)" : "rgba(239,68,68,0.78)"
+                ),
+                borderRadius: 6,
+              }],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { beginAtZero: true, max: 100, ticks: { color: textColor }, grid: { color: gridColor } },
+                x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
+              },
+            },
+          });
+        }
+
+        if (donutRef.current) {
+          const sc = analytics.status_counts || {};
+          chartInstances.current.donut = new Chart(donutRef.current, {
+            type: "doughnut",
+            data: {
+              labels: ["Mastered", "On Track", "Learning", "Weak", "Pending"],
+              datasets: [{
+                data: [sc.mastered || 0, sc.on_track || 0, sc.learning || 0, sc.weak || 0, sc.pending || 0],
+                backgroundColor: ["#10b981", "#3b82f6", "#f59e0b", "#ef4444", "#64748b"],
+                borderWidth: 1,
+                borderColor: "#111827",
+              }],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: "60%",
+              plugins: {
+                legend: { position: "bottom", labels: { color: textColor, boxWidth: 11, font: { size: 11 } } },
+              },
+            },
+          });
+        }
+
+        if (lineRef.current) {
+          const weekly = analytics.weekly_study || [];
+          const labels = weekly.map((d) => d.label);
+          const mins = weekly.map((d) => d.minutes);
+          chartInstances.current.line = new Chart(lineRef.current, {
+            type: "line",
+            data: {
+              labels,
+              datasets: [{
+                label: "Study Minutes",
+                data: mins,
+                borderColor: "#8b5cf6",
+                backgroundColor: "rgba(139,92,246,0.18)",
+                fill: true,
+                tension: 0.35,
+                pointRadius: 4,
+              }],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { beginAtZero: true, ticks: { color: textColor }, grid: { color: gridColor } },
+                x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } },
+              },
+            },
+          });
+        }
+
+        return () => {
+          Object.keys(chartInstances.current).forEach((k) => {
+            if (chartInstances.current[k]) {
+              chartInstances.current[k].destroy();
+              chartInstances.current[k] = null;
+            }
+          });
+        };
+      }, [analytics]);
+
+      return (
+        <div className="grid-3">
+          <div className="card card-no-mb">
+            <h2>Subject Mastery (%)</h2>
+            <p className="card-desc">Color-coded: Green ≥ 75%, Amber 55–74%, Red &lt; 55%</p>
+            <div className="chart-box"><canvas ref={barRef} /></div>
+          </div>
+          <div className="card card-no-mb">
+            <h2>Topic Status Breakdown</h2>
+            <p className="card-desc">Live distribution updated by spaced repetition</p>
+            <div className="chart-box"><canvas ref={donutRef} /></div>
+          </div>
+          <div className="card card-no-mb">
+            <h2>7-Day Study Consistency</h2>
+            <p className="card-desc">Total focused minutes logged per day</p>
+            <div className="chart-box"><canvas ref={lineRef} /></div>
+          </div>
+        </div>
+      );
+    }
+
+    function App() {
+      const [dashboard, setDashboard] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [toast, setToast] = useState(null);
+      const [aiFeedback, setAiFeedback] = useState(null);
+      const [aiLoading, setAiLoading] = useState(false);
+
+      const [dailyHours, setDailyHours] = useState("4");
+      const [startTime, setStartTime] = useState("09:00");
+      const [studentName, setStudentName] = useState("Bhavesh");
+      const [subject, setSubject] = useState("");
+      const [topicName, setTopicName] = useState("");
+      const [difficulty, setDifficulty] = useState("4");
+
+      function showToast(message, type = "ok") {
+        setToast({ message, type });
+      }
+
+      async function loadDashboard() {
+        try {
+          const res = await fetch("/api/dashboard");
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to load dashboard");
+          setDashboard(data);
+          setDailyHours(String(data.settings.daily_hours));
+          setStartTime(data.settings.start_time);
+          setStudentName(data.settings.student_name);
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      useEffect(() => {
+        loadDashboard();
+      }, []);
+
+      async function handleSaveSettings(e) {
+        e.preventDefault();
+        try {
+          const res = await fetch("/api/settings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              student_name: studentName,
+              daily_hours: parseFloat(dailyHours),
+              start_time: startTime,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Update failed");
+          showToast("Schedule updated using Greedy Priority Algorithm!");
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      async function handleAddTopic(e) {
+        e.preventDefault();
+        try {
+          const res = await fetch("/api/topics", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              subject,
+              name: topicName,
+              difficulty: parseInt(difficulty, 10),
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Could not add topic");
+          setTopicName("");
+          showToast(data.message);
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      async function handleCompleteTopic(topicId, quality, minutes) {
+        try {
+          const res = await fetch(`/api/topics/${topicId}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ quality, minutes }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Completion failed");
+          const s = data.sm2;
+          showToast(
+            `${data.message} | Mastery: ${s.old_mastery}% → ${s.new_mastery}% | EF: ${s.old_ease_factor} → ${s.new_ease_factor} | ${s.formula_note}`
+          );
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      async function handleDeleteTopic(topicId) {
+        try {
+          const res = await fetch(`/api/topics/${topicId}`, { method: "DELETE" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Delete failed");
+          showToast(data.message);
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      async function handleGenerateAI() {
+        setAiLoading(true);
+        try {
+          const res = await fetch("/api/ai-feedback", { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "AI feedback failed");
+          setAiFeedback(data);
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          setAiLoading(false);
+        }
+      }
+
+      async function handleResetDemo() {
+        try {
+          const res = await fetch("/api/reset-demo", { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Reset failed");
+          setAiFeedback(null);
+          showToast(data.message);
+          await loadDashboard();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      if (loading || !dashboard) {
+        return <div className="container"><p style={{ color: "#94a3b8" }}>Loading StudyFlow AI...</p></div>;
+      }
+
+      const { analytics, schedule, topics, recent_logs, today, database_engine } = dashboard;
+      const allocatedHrs = (schedule.allocated_minutes / 60).toFixed(1);
+      const isPostgres = database_engine === "PostgreSQL";
+
+      return (
+        <div className="container">
+          {/* Header */}
+          <div className="topbar">
+            <div className="brand">
+              <h1>📚 StudyFlow AI — Personalized Study Planner</h1>
+              <p>Welcome, {dashboard.settings.student_name} • Greedy Scheduling + SM-2 Spaced Repetition • {today}</p>
+            </div>
+            <div className="top-actions">
+              <span className={`pill ${isPostgres ? "mastered" : "on_track"}`}>
+                DB: {database_engine}
+              </span>
+              <span className={`pill ${dashboard.gemini_configured ? "mastered" : "learning"}`}>
+                {dashboard.gemini_configured ? "Gemini 3.5 Flash-Lite Active" : "Rule-Based Coach Mode"}
+              </span>
+              <button className="btn btn-ghost" onClick={handleResetDemo}>Load Demo Data</button>
+              <button className="btn btn-accent" onClick={handleGenerateAI} disabled={aiLoading}>
+                {aiLoading ? "Analyzing..." : "✨ Get AI Feedback"}
+              </button>
+            </div>
+          </div>
+
+          {toast && (
+            <div className={`toast ${toast.type === "error" ? "error" : ""}`}>
+              <span>{toast.message}</span>
+              <button
+                onClick={() => setToast(null)}
+                style={{ background: "none", border: "none", color: "inherit", cursor: "pointer", fontWeight: 700 }}
+              >✕</button>
+            </div>
+          )}
+
+          {/* KPI Summary */}
+          <div className="kpi-grid">
+            <div className="kpi">
+              <div className="kpi-label">Today's Study Plan</div>
+              <div className="kpi-val">{allocatedHrs} / {dashboard.settings.daily_hours}h</div>
+              <div className="kpi-sub">{schedule.blocks.length} greedy-selected block(s)</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Average Mastery</div>
+              <div className="kpi-val" style={{ color: barColor(analytics.avg_mastery) }}>{analytics.avg_mastery}%</div>
+              <div className="kpi-sub">{analytics.mastered_count} of {analytics.total_topics} mastered</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Weak / Overdue</div>
+              <div className="kpi-val" style={{ color: analytics.weak_count > 0 ? "#ef4444" : "#10b981" }}>
+                {analytics.weak_count} <span style={{ fontSize: 15, color: "#94a3b8", fontWeight: 500 }}>/ {analytics.overdue_count} due</span>
+              </div>
+              <div className="kpi-sub">Flagged for SM-2 rescheduling</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">7-Day Study Total</div>
+              <div className="kpi-val" style={{ color: "#a78bfa" }}>{analytics.weekly_total_minutes}m</div>
+              <div className="kpi-sub">{(analytics.weekly_total_minutes / 60).toFixed(1)} hrs logged this week</div>
+            </div>
+          </div>
+
+          {/* Input Controls */}
+          <div className="grid-2">
+            <form className="card card-no-mb" onSubmit={handleSaveSettings}>
+              <h2>Daily Availability</h2>
+              <p className="card-desc">Update hours or start time to re-run the Greedy Scheduler instantly.</p>
+              <div className="form-row">
+                <div className="field">
+                  <label>Student Name</label>
+                  <input value={studentName} onChange={(e) => setStudentName(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label>Hours / Day</label>
+                  <input type="number" step="0.5" min="0.5" max="16" value={dailyHours} onChange={(e) => setDailyHours(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label>Start Time</label>
+                  <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required />
+                </div>
+                <button className="btn btn-primary" type="submit">Update Plan</button>
+              </div>
+            </form>
+
+            <form className="card card-no-mb" onSubmit={handleAddTopic}>
+              <h2>Add Subject & Topic</h2>
+              <p className="card-desc">Difficulty (1–5) feeds both priority score and SM-2 interval damping.</p>
+              <div className="form-row">
+                <div className="field">
+                  <label>Subject</label>
+                  <input placeholder="e.g. DSA" value={subject} onChange={(e) => setSubject(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label>Topic Name</label>
+                  <input placeholder="e.g. Binary Trees" value={topicName} onChange={(e) => setTopicName(e.target.value)} required />
+                </div>
+                <div className="field">
+                  <label>Difficulty (1-5)</label>
+                  <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+                    <option value="1">1 — Very Easy</option>
+                    <option value="2">2 — Easy</option>
+                    <option value="3">3 — Medium</option>
+                    <option value="4">4 — Hard</option>
+                    <option value="5">5 — Very Hard</option>
+                  </select>
+                </div>
+                <button className="btn btn-primary" type="submit">+ Add Topic</button>
+              </div>
+            </form>
+          </div>
+
+          {/* AI Progress Feedback Box */}
+          {aiFeedback && (
+            <div className="ai-panel">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <strong style={{ fontSize: 16 }}>✨ AI Progress Feedback & Next Steps</strong>
+                <span className="pill priority">Generated by {aiFeedback.engine}</span>
+              </div>
+              <div className="ai-grid">
+                <div className="ai-item">
+                  <h4>Progress Summary</h4>
+                  <div>{aiFeedback.summary}</div>
+                </div>
+                <div className="ai-item">
+                  <h4>Weak Topic Strategy</h4>
+                  <div>{aiFeedback.weak_focus}</div>
+                </div>
+                <div className="ai-item">
+                  <h4>Recommended Next Steps</h4>
+                  <ul>
+                    {aiFeedback.next_steps.map((step, i) => <li key={i}>{step}</li>)}
+                  </ul>
+                </div>
+              </div>
+              <div style={{ marginTop: 10, fontSize: 12.5, color: "#cbd5e1" }}>💡 {aiFeedback.motivation}</div>
+            </div>
+          )}
+
+          {/* Today's Greedy Schedule */}
+          <div className="card">
+            <h2>
+              <span>🗓️ Today's Generated Schedule (Greedy Priority Queue)</span>
+              <span className="pill priority">
+                Allocated: {schedule.allocated_minutes} / {schedule.budget_minutes} mins
+              </span>
+            </h2>
+            <p className="card-desc">
+              Click a recall rating after studying a block — weak ratings (2) reset repetitions and reschedule the topic for tomorrow.
+            </p>
+            {schedule.blocks.length === 0 ? (
+              <p style={{ color: "#94a3b8", fontSize: 14 }}>
+                All due topics are done! Check the Spaced Repetition Queue below or add new topics.
+              </p>
+            ) : (
+              <div className="block-list">
+                {schedule.blocks.map((b) => (
+                  <React.Fragment key={b.topic_id}>
+                    <div className={`block ${b.status}`}>
+                      <div>
+                        <div className="block-time">#{b.order} • {b.start_time} – {b.end_time} ({b.minutes} min)</div>
+                        <div className="block-title">{b.subject} — {b.topic_name}</div>
+                        <div className="tags">
+                          <span className="pill priority">Priority Score: {b.priority_score}</span>
+                          <span className="pill">Diff {b.difficulty}/5</span>
+                          <span className={`pill ${b.status}`}>{statusLabel(b.status)} ({b.mastery_score}%)</span>
+                          {b.reasons.map((r, i) => <span className="pill" key={i}>{r}</span>)}
+                        </div>
+                      </div>
+                      <div className="rate-btns">
+                        <button className="rate-btn r-weak" title="Forgot / Weak — reschedule tomorrow" onClick={() => handleCompleteTopic(b.topic_id, 2, b.minutes)}>Weak (2)</button>
+                        <button className="rate-btn r-hard" title="Partial recall" onClick={() => handleCompleteTopic(b.topic_id, 3, b.minutes)}>Hard (3)</button>
+                        <button className="rate-btn r-good" title="Good recall" onClick={() => handleCompleteTopic(b.topic_id, 4, b.minutes)}>Good (4)</button>
+                        <button className="rate-btn r-easy" title="Mastered / Easy" onClick={() => handleCompleteTopic(b.topic_id, 5, b.minutes)}>Easy (5)</button>
+                      </div>
+                    </div>
+                    {b.break_after > 0 && (
+                      <div className="break-divider">☕ {b.break_after}-minute short break</div>
+                    )}
+                  </React.Fragment>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Chart.js Progress Visualization */}
+          <AnalyticsCharts analytics={analytics} />
+
+          {/* Spaced Repetition Topic Table */}
+          <div className="card">
+            <h2>🔁 Spaced Repetition Queue & All Topics ({topics.length})</h2>
+            <p className="card-desc">
+              Displays current SM-2 Ease Factor (EF), review interval, next scheduled date, and quick completion actions.
+            </p>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Subject</th>
+                    <th>Topic</th>
+                    <th>Diff</th>
+                    <th>Mastery</th>
+                    <th>Status</th>
+                    <th>SM-2 EF / Interval</th>
+                    <th>Next Review</th>
+                    <th>Rate / Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topics.map((t) => {
+                    const reviewLabel =
+                      t.days_until_review < 0
+                        ? `Overdue (${Math.abs(t.days_until_review)}d)`
+                        : t.days_until_review === 0
+                        ? "Today"
+                        : `In ${t.days_until_review}d`;
+                    return (
+                      <tr key={t.id}>
+                        <td><strong>{t.subject}</strong></td>
+                        <td>{t.name}</td>
+                        <td>{t.difficulty}/5</td>
+                        <td>
+                          <span className="bar-track">
+                            <span className="bar-fill" style={{ width: `${t.mastery_score}%`, background: barColor(t.mastery_score) }} />
+                          </span>
+                          {t.mastery_score}%
+                        </td>
+                        <td><span className={`pill ${t.status}`}>{statusLabel(t.status)}</span></td>
+                        <td>EF {t.ease_factor} • {t.interval_days}d ({t.repetitions} reps)</td>
+                        <td style={{ color: t.days_until_review <= 0 && t.status !== "mastered" ? "#fca5a5" : "#cbd5e1" }}>
+                          {t.next_review_date}<br /><small style={{ color: "#94a3b8" }}>{reviewLabel}</small>
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                            <button className="rate-btn r-weak" style={{ padding: "3px 7px", fontSize: 11 }} title="Log 30 min as Weak" onClick={() => handleCompleteTopic(t.id, 2, 30)}>Weak</button>
+                            <button className="rate-btn r-easy" style={{ padding: "3px 7px", fontSize: 11 }} title="Log 30 min as Easy" onClick={() => handleCompleteTopic(t.id, 5, 30)}>Easy</button>
+                            <button className="btn-danger-sm" onClick={() => handleDeleteTopic(t.id)}>Del</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Recent Completed Sessions Table */}
+          <div className="card">
+            <h2>✅ Recent Completed Sessions ({(recent_logs || []).length})</h2>
+            <p className="card-desc">
+              Persistent study logs stored in {database_engine} — every block rating appends a new record and updates the 7-day chart.
+            </p>
+            {(!recent_logs || recent_logs.length === 0) ? (
+              <p style={{ color: "#94a3b8", fontSize: 13.5 }}>No study sessions logged yet. Rate any topic block above to track completion.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Subject</th>
+                      <th>Topic</th>
+                      <th>Duration</th>
+                      <th>Recall Rating</th>
+                      <th>Next Interval Set</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recent_logs.map((log) => {
+                      const qm = qualityMeta(log.quality_rating);
+                      return (
+                        <tr key={log.id}>
+                          <td>{log.studied_date}</td>
+                          <td><strong>{log.subject}</strong></td>
+                          <td>{log.topic_name}</td>
+                          <td>{log.minutes_studied} min</td>
+                          <td><span className={`pill ${qm.cls}`}>{qm.label}</span></td>
+                          <td>+{log.interval_after} day(s)</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Viva / Algorithms Reference Card */}
+          <div className="card card-no-mb">
+            <h2>⚙️ Architecture & Algorithms (Presentation Reference)</h2>
+            <div className="formula-box">
+              <div>
+                <strong>1. Greedy Priority Scheduler:</strong> Picks highest-priority due topics until daily study minutes fill up.
+                <code className="code-snip">Priority = 2×Diff + OverdueBoost + WeakBoost + (100 - Mastery)/20</code>
+              </div>
+              <div>
+                <strong>2. Modified SM-2 Spaced Repetition:</strong> Resets weak topics (&lt;3) to 1 day; scales passing intervals by difficulty factor.
+                <code className="code-snip">EF' = max(1.3, EF + 0.1 - (5-q)×(0.08 + (5-q)×0.02))</code>
+              </div>
+              <div>
+                <strong>3. Production Tech Stack:</strong> Single-server Flask REST API + React 18 + Chart.js 4 + SQLAlchemy ORM.
+                <code className="code-snip">DB: {database_engine} • AI: Gemini 3.5 Flash-Lite (with fallback)</code>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
