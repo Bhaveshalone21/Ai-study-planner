@@ -23,8 +23,15 @@
       --danger: #ef4444;
       --accent: #8b5cf6;
     }
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+    }
+    button, input, select { font-family: inherit; }
     .container { max-width: 1220px; margin: 0 auto; padding: 20px 18px 52px; }
 
     /* Header */
@@ -116,8 +123,8 @@
     .block-title { font-size: 15px; font-weight: 600; margin: 2px 0; }
     .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
     .pill {
-      padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
-      background: rgba(148,163,184,0.16); color: #e2e8f0;
+      display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px;
+      font-weight: 600; background: rgba(148,163,184,0.16); color: #e2e8f0;
     }
     .pill.weak { background: rgba(239,68,68,0.2); color: #fca5a5; }
     .pill.mastered { background: rgba(16,185,129,0.2); color: #6ee7b7; }
@@ -125,6 +132,7 @@
     .pill.learning { background: rgba(245,158,11,0.2); color: #fcd34d; }
     .pill.pending { background: rgba(148,163,184,0.2); color: #cbd5e1; }
     .pill.priority { background: rgba(139,92,246,0.25); color: #ddd6fe; }
+    .status-pill { white-space: nowrap; }
 
     .rate-btns { display: flex; gap: 6px; flex-wrap: wrap; }
     .rate-btn {
@@ -160,9 +168,25 @@
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 10px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
-    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .bar-track { width: 88px; height: 7px; background: #0f172a; border-radius: 999px; overflow: hidden; display: inline-block; margin-right: 6px; vertical-align: middle; }
-    .bar-fill { height: 100%; border-radius: 999px; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+    .nowrap { white-space: nowrap; }
+    .mastery-cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .bar-track {
+      display: block;
+      width: 88px;
+      height: 8px;
+      background: rgba(148, 163, 184, 0.22);
+      border-radius: 999px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .bar-fill {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .mastery-pct { font-size: 12.5px; font-weight: 600; min-width: 34px; }
 
     /* Formula Strip */
     .formula-box {
@@ -360,12 +384,14 @@
       async function loadDashboard() {
         try {
           const res = await fetch("/api/dashboard");
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Failed to load dashboard");
           setDashboard(data);
-          setDailyHours(String(data.settings.daily_hours));
-          setStartTime(data.settings.start_time);
-          setStudentName(data.settings.student_name);
+          if (data.settings) {
+            setDailyHours(String(data.settings.daily_hours));
+            setStartTime(data.settings.start_time);
+            setStudentName(data.settings.student_name);
+          }
         } catch (err) {
           showToast(err.message, "error");
         } finally {
@@ -379,17 +405,27 @@
 
       async function handleSaveSettings(e) {
         e.preventDefault();
+        const cleanName = studentName.trim();
+        const hrs = parseFloat(dailyHours);
+        if (!cleanName) {
+          showToast("Please enter a student name.", "error");
+          return;
+        }
+        if (Number.isNaN(hrs) || hrs < 0.5 || hrs > 16) {
+          showToast("Hours per day must be between 0.5 and 16.", "error");
+          return;
+        }
         try {
           const res = await fetch("/api/settings", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              student_name: studentName,
-              daily_hours: parseFloat(dailyHours),
+              student_name: cleanName,
+              daily_hours: hrs,
               start_time: startTime,
             }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Update failed");
           showToast("Schedule updated using Greedy Priority Algorithm!");
           await loadDashboard();
@@ -400,20 +436,26 @@
 
       async function handleAddTopic(e) {
         e.preventDefault();
+        const cleanSubject = subject.trim();
+        const cleanTopic = topicName.trim();
+        if (!cleanSubject || !cleanTopic) {
+          showToast("Please enter both Subject and Topic Name.", "error");
+          return;
+        }
         try {
           const res = await fetch("/api/topics", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              subject,
-              name: topicName,
+              subject: cleanSubject,
+              name: cleanTopic,
               difficulty: parseInt(difficulty, 10),
             }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Could not add topic");
           setTopicName("");
-          showToast(data.message);
+          showToast(data.message || "Topic added!");
           await loadDashboard();
         } catch (err) {
           showToast(err.message, "error");
@@ -427,12 +469,13 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ quality, minutes }),
           });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Completion failed");
           const s = data.sm2;
-          showToast(
-            `${data.message} | Mastery: ${s.old_mastery}% → ${s.new_mastery}% | EF: ${s.old_ease_factor} → ${s.new_ease_factor} | ${s.formula_note}`
-          );
+          const sm2Summary = s
+            ? ` | Mastery: ${s.old_mastery}% → ${s.new_mastery}% | EF: ${s.old_ease_factor} → ${s.new_ease_factor} | ${s.formula_note}`
+            : "";
+          showToast(`${data.message}${sm2Summary}`);
           await loadDashboard();
         } catch (err) {
           showToast(err.message, "error");
@@ -442,9 +485,9 @@
       async function handleDeleteTopic(topicId) {
         try {
           const res = await fetch(`/api/topics/${topicId}`, { method: "DELETE" });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Delete failed");
-          showToast(data.message);
+          showToast(data.message || "Topic deleted.");
           await loadDashboard();
         } catch (err) {
           showToast(err.message, "error");
@@ -455,7 +498,7 @@
         setAiLoading(true);
         try {
           const res = await fetch("/api/ai-feedback", { method: "POST" });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "AI feedback failed");
           setAiFeedback(data);
         } catch (err) {
@@ -468,10 +511,10 @@
       async function handleResetDemo() {
         try {
           const res = await fetch("/api/reset-demo", { method: "POST" });
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || "Reset failed");
           setAiFeedback(null);
-          showToast(data.message);
+          showToast(data.message || "Demo data loaded.");
           await loadDashboard();
         } catch (err) {
           showToast(err.message, "error");
@@ -483,7 +526,12 @@
       }
 
       const { analytics, schedule, topics, recent_logs, today, database_engine } = dashboard;
-      const allocatedHrs = (schedule.allocated_minutes / 60).toFixed(1);
+      const blocks = schedule.blocks || [];
+      const topicList = topics || [];
+      const logList = recent_logs || [];
+      const allocatedMins = schedule.allocated_minutes || 0;
+      const budgetMins = schedule.budget_minutes || 0;
+      const allocatedHrs = (allocatedMins / 60).toFixed(1);
       const isPostgres = database_engine === "PostgreSQL";
 
       return (
@@ -523,24 +571,24 @@
             <div className="kpi">
               <div className="kpi-label">Today's Study Plan</div>
               <div className="kpi-val">{allocatedHrs} / {dashboard.settings.daily_hours}h</div>
-              <div className="kpi-sub">{schedule.blocks.length} greedy-selected block(s)</div>
+              <div className="kpi-sub">{blocks.length} greedy-selected block(s)</div>
             </div>
             <div className="kpi">
               <div className="kpi-label">Average Mastery</div>
-              <div className="kpi-val" style={{ color: barColor(analytics.avg_mastery) }}>{analytics.avg_mastery}%</div>
-              <div className="kpi-sub">{analytics.mastered_count} of {analytics.total_topics} mastered</div>
+              <div className="kpi-val" style={{ color: barColor(analytics.avg_mastery || 0) }}>{analytics.avg_mastery || 0}%</div>
+              <div className="kpi-sub">{analytics.mastered_count || 0} of {analytics.total_topics || 0} mastered</div>
             </div>
             <div className="kpi">
               <div className="kpi-label">Weak / Overdue</div>
-              <div className="kpi-val" style={{ color: analytics.weak_count > 0 ? "#ef4444" : "#10b981" }}>
-                {analytics.weak_count} <span style={{ fontSize: 15, color: "#94a3b8", fontWeight: 500 }}>/ {analytics.overdue_count} due</span>
+              <div className="kpi-val" style={{ color: (analytics.weak_count || 0) > 0 ? "#ef4444" : "#10b981" }}>
+                {analytics.weak_count || 0} <span style={{ fontSize: 15, color: "#94a3b8", fontWeight: 500 }}>/ {analytics.overdue_count || 0} due</span>
               </div>
               <div className="kpi-sub">Flagged for SM-2 rescheduling</div>
             </div>
             <div className="kpi">
               <div className="kpi-label">7-Day Study Total</div>
-              <div className="kpi-val" style={{ color: "#a78bfa" }}>{analytics.weekly_total_minutes}m</div>
-              <div className="kpi-sub">{(analytics.weekly_total_minutes / 60).toFixed(1)} hrs logged this week</div>
+              <div className="kpi-val" style={{ color: "#a78bfa" }}>{analytics.weekly_total_minutes || 0}m</div>
+              <div className="kpi-sub">{((analytics.weekly_total_minutes || 0) / 60).toFixed(1)} hrs logged this week</div>
             </div>
           </div>
 
@@ -612,7 +660,7 @@
                 <div className="ai-item">
                   <h4>Recommended Next Steps</h4>
                   <ul>
-                    {aiFeedback.next_steps.map((step, i) => <li key={i}>{step}</li>)}
+                    {(aiFeedback.next_steps || []).map((step, i) => <li key={i}>{step}</li>)}
                   </ul>
                 </div>
               </div>
@@ -625,19 +673,19 @@
             <h2>
               <span>🗓️ Today's Generated Schedule (Greedy Priority Queue)</span>
               <span className="pill priority">
-                Allocated: {schedule.allocated_minutes} / {schedule.budget_minutes} mins
+                Allocated: {allocatedMins} / {budgetMins} mins
               </span>
             </h2>
             <p className="card-desc">
               Click a recall rating after studying a block — weak ratings (2) reset repetitions and reschedule the topic for tomorrow.
             </p>
-            {schedule.blocks.length === 0 ? (
+            {blocks.length === 0 ? (
               <p style={{ color: "#94a3b8", fontSize: 14 }}>
                 All due topics are done! Check the Spaced Repetition Queue below or add new topics.
               </p>
             ) : (
               <div className="block-list">
-                {schedule.blocks.map((b) => (
+                {blocks.map((b) => (
                   <React.Fragment key={b.topic_id}>
                     <div className={`block ${b.status}`}>
                       <div>
@@ -647,7 +695,7 @@
                           <span className="pill priority">Priority Score: {b.priority_score}</span>
                           <span className="pill">Diff {b.difficulty}/5</span>
                           <span className={`pill ${b.status}`}>{statusLabel(b.status)} ({b.mastery_score}%)</span>
-                          {b.reasons.map((r, i) => <span className="pill" key={i}>{r}</span>)}
+                          {(b.reasons || []).map((r, i) => <span className="pill" key={i}>{r}</span>)}
                         </div>
                       </div>
                       <div className="rate-btns">
@@ -671,7 +719,7 @@
 
           {/* Spaced Repetition Topic Table */}
           <div className="card">
-            <h2>🔁 Spaced Repetition Queue & All Topics ({topics.length})</h2>
+            <h2>🔁 Spaced Repetition Queue & All Topics ({topicList.length})</h2>
             <p className="card-desc">
               Displays current SM-2 Ease Factor (EF), review interval, next scheduled date, and quick completion actions.
             </p>
@@ -690,39 +738,55 @@
                   </tr>
                 </thead>
                 <tbody>
-                  {topics.map((t) => {
-                    const reviewLabel =
-                      t.days_until_review < 0
-                        ? `Overdue (${Math.abs(t.days_until_review)}d)`
-                        : t.days_until_review === 0
-                        ? "Today"
-                        : `In ${t.days_until_review}d`;
-                    return (
-                      <tr key={t.id}>
-                        <td><strong>{t.subject}</strong></td>
-                        <td>{t.name}</td>
-                        <td>{t.difficulty}/5</td>
-                        <td>
-                          <span className="bar-track">
-                            <span className="bar-fill" style={{ width: `${t.mastery_score}%`, background: barColor(t.mastery_score) }} />
-                          </span>
-                          {t.mastery_score}%
-                        </td>
-                        <td><span className={`pill ${t.status}`}>{statusLabel(t.status)}</span></td>
-                        <td>EF {t.ease_factor} • {t.interval_days}d ({t.repetitions} reps)</td>
-                        <td style={{ color: t.days_until_review <= 0 && t.status !== "mastered" ? "#fca5a5" : "#cbd5e1" }}>
-                          {t.next_review_date}<br /><small style={{ color: "#94a3b8" }}>{reviewLabel}</small>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                            <button className="rate-btn r-weak" style={{ padding: "3px 7px", fontSize: 11 }} title="Log 30 min as Weak" onClick={() => handleCompleteTopic(t.id, 2, 30)}>Weak</button>
-                            <button className="rate-btn r-easy" style={{ padding: "3px 7px", fontSize: 11 }} title="Log 30 min as Easy" onClick={() => handleCompleteTopic(t.id, 5, 30)}>Easy</button>
-                            <button className="btn-danger-sm" onClick={() => handleDeleteTopic(t.id)}>Del</button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {topicList.length === 0 ? (
+                    <tr>
+                      <td colSpan="8" style={{ textAlign: "center", color: "#94a3b8", padding: "18px" }}>
+                        No topics yet. Add a subject &amp; topic above or click Load Demo Data.
+                      </td>
+                    </tr>
+                  ) : (
+                    topicList.map((t) => {
+                      const mastery = Math.max(0, Math.min(100, Math.round(Number(t.mastery_score) || 0)));
+                      const reviewLabel =
+                        t.days_until_review < 0
+                          ? `Overdue (${Math.abs(t.days_until_review)}d)`
+                          : t.days_until_review === 0
+                          ? "Today"
+                          : `In ${t.days_until_review}d`;
+                      return (
+                        <tr key={t.id}>
+                          <td><strong>{t.subject}</strong></td>
+                          <td>{t.name}</td>
+                          <td className="nowrap">{t.difficulty}/5</td>
+                          <td>
+                            <div className="mastery-cell">
+                              <div className="bar-track">
+                                <span
+                                  className="bar-fill"
+                                  style={{ width: `${mastery}%`, backgroundColor: barColor(mastery) }}
+                                />
+                              </div>
+                              <span className="mastery-pct">{mastery}%</span>
+                            </div>
+                          </td>
+                          <td><span className={`pill status-pill ${t.status}`}>{statusLabel(t.status)}</span></td>
+                          <td className="nowrap">
+                            EF {t.ease_factor} • {t.interval_days}d ({t.repetitions} {t.repetitions === 1 ? "rep" : "reps"})
+                          </td>
+                          <td className="nowrap" style={{ color: t.days_until_review <= 0 && t.status !== "mastered" ? "#fca5a5" : "#cbd5e1" }}>
+                            {t.next_review_date}<br /><small style={{ color: "#94a3b8" }}>{reviewLabel}</small>
+                          </td>
+                          <td>
+                            <div style={{ display: "flex", gap: 4, flexWrap: "nowrap" }}>
+                              <button className="rate-btn r-weak" style={{ padding: "3px 7px", fontSize: 11 }} title="Log 30 min as Weak" onClick={() => handleCompleteTopic(t.id, 2, 30)}>Weak</button>
+                              <button className="rate-btn r-easy" style={{ padding: "3px 7px", fontSize: 11 }} title="Log 30 min as Easy" onClick={() => handleCompleteTopic(t.id, 5, 30)}>Easy</button>
+                              <button className="btn-danger-sm" onClick={() => handleDeleteTopic(t.id)}>Del</button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -730,11 +794,11 @@
 
           {/* Recent Completed Sessions Table */}
           <div className="card">
-            <h2>✅ Recent Completed Sessions ({(recent_logs || []).length})</h2>
+            <h2>✅ Recent Completed Sessions ({logList.length})</h2>
             <p className="card-desc">
               Persistent study logs stored in {database_engine} — every block rating appends a new record and updates the 7-day chart.
             </p>
-            {(!recent_logs || recent_logs.length === 0) ? (
+            {logList.length === 0 ? (
               <p style={{ color: "#94a3b8", fontSize: 13.5 }}>No study sessions logged yet. Rate any topic block above to track completion.</p>
             ) : (
               <div className="table-wrap">
@@ -750,16 +814,16 @@
                     </tr>
                   </thead>
                   <tbody>
-                    {recent_logs.map((log) => {
+                    {logList.map((log) => {
                       const qm = qualityMeta(log.quality_rating);
                       return (
                         <tr key={log.id}>
-                          <td>{log.studied_date}</td>
+                          <td className="nowrap">{log.studied_date}</td>
                           <td><strong>{log.subject}</strong></td>
                           <td>{log.topic_name}</td>
-                          <td>{log.minutes_studied} min</td>
-                          <td><span className={`pill ${qm.cls}`}>{qm.label}</span></td>
-                          <td>+{log.interval_after} day(s)</td>
+                          <td className="nowrap">{log.minutes_studied} min</td>
+                          <td><span className={`pill status-pill ${qm.cls}`}>{qm.label}</span></td>
+                          <td className="nowrap">+{log.interval_after} {log.interval_after === 1 ? "day" : "days"}</td>
                         </tr>
                       );
                     })}
